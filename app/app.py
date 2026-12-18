@@ -19,21 +19,27 @@ def add_features(df):
 
 @st.cache_resource
 def load_model():
-    saved = joblib.load(ROOT / "models" / "churn_model.joblib")
+    saved = joblib.load(ROOT / "models" / "churn_model_v2.joblib")
     pipe = saved["model"]
 
     # The "average customer", used as the starting point for explanations
     data = pd.read_csv(ROOT / "data" / "churn_clean.csv")
     X_all = add_features(data.drop(columns=["Churn"]))
     average_customer = pipe.named_steps["prep"].transform(X_all).mean(axis=0)
-    return pipe, saved["threshold"], average_customer
+    return pipe, saved, average_customer
 
 
-pipe, threshold, average_customer = load_model()
+pipe, saved, average_customer = load_model()
 
 st.set_page_config(page_title="Churn Risk Predictor", page_icon="📉")
 st.title("📉 Customer Churn Risk Predictor")
-st.write("Enter a customer's details to see how likely they are to leave, and why.")
+st.write("Enter a customer's details to see how likely they are to leave, why, and whether a retention offer pays off.")
+
+with st.sidebar:
+    st.header("Business assumptions")
+    offer_cost = st.slider("Cost of one offer ($)", 10, 200, saved["offer_cost"], step=5)
+    success_rate = st.slider("Contacted churners who stay (%)", 5, 60, round(saved["success_rate"] * 100), step=5) / 100
+    st.caption(f"A saved customer is assumed to stay {saved['months_kept']} more months.")
 
 # ---------- Part B: inputs ----------
 st.subheader("Account")
@@ -92,11 +98,21 @@ X_new = add_features(pd.DataFrame([customer]))
 proba = pipe.predict_proba(X_new)[0, 1]
 
 st.divider()
-st.metric("Churn probability", f"{proba:.0%}")
-if proba >= threshold:
-    st.error(f"⚠️ High risk (above the {threshold:.0%} threshold): send a retention offer.")
+# Same rule as notebooks/05_profit_targeting.ipynb: contact only if the offer is expected to pay for itself
+value_if_saved = success_rate * saved["months_kept"] * monthly
+break_even = offer_cost / value_if_saved
+expected_profit = proba * value_if_saved - offer_cost
+
+col1, col2, col3 = st.columns(3)
+col1.metric("Churn probability", f"{proba:.0%}")
+col2.metric("Break-even probability", f"{break_even:.0%}" if break_even <= 1 else "never",
+            help="How likely this customer must be to leave before an offer is worth its cost. "
+                 "Lower for customers with bigger bills.")
+col3.metric("Expected profit of an offer", f"{'-' if expected_profit < 0 else ''}${abs(expected_profit):,.0f}")
+if expected_profit >= 0:
+    st.error("⚠️ **Send a retention offer:** it is expected to bring in more than it costs.")
 else:
-    st.success(f"✅ Low risk (below the {threshold:.0%} threshold): no action needed.")
+    st.success("✅ **No offer:** it is expected to cost more than it brings in.")
 
 
 # ---------- Part D: explain ----------
