@@ -1,6 +1,7 @@
 -r requirements.txt
 
-# Only needed for notebooks/05_profit_targeting.ipynb, not for the app
+# Only needed for notebooks 05 and 06, not for the app
 catboost==1.2.10
 optuna==5.1.0
 mlflow==3.18.2
+lifelines==0.30.0

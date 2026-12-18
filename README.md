@@ -2,11 +2,13 @@
 
 [![tests](https://github.com/omshivbhosale/Customer-Churn-Prediction/actions/workflows/tests.yml/badge.svg)](https://github.com/omshivbhosale/Customer-Churn-Prediction/actions/workflows/tests.yml)
 
-Predicts which telecom customers are about to leave, explains **why**, and decides **customer by customer** whether a retention offer pays off. Estimated value: **~$266K per year** vs doing nothing, and almost **2× more** than contacting every customer.
+Predicts which telecom customers are about to leave, explains **why**, and decides **customer by customer** whether a retention offer pays off. Estimated value: **~$181K per year** vs doing nothing, more than **3× the profit** of contacting every customer.
 
 **🔗 Live demo:** [customer-churn-prediction-omkar.streamlit.app](https://customer-churn-prediction-omkar.streamlit.app/)
 
-![Churn by contract](images/churn_by_Contract.png)
+![App demo](images/demo.gif)
+
+*The live demo sleeps when nobody uses it. If you see a "wake up" page, click the button and give it a minute.*
 
 ## The problem
 
@@ -18,22 +20,24 @@ A telecom company loses **26.5%** of its customers. Churned customers made up **
 |---|---|
 | Model | Logistic Regression |
 | Test ROC-AUC | **0.842** (cross-validation: 0.846, so no overfitting) |
-| Who gets an offer | Customers where **churn probability × 30% × 12 × monthly charge ≥ $50** |
-| Churners reached | **80.2%** (300 of 374 on the test set), leaving out those who cost more to save than they bring in |
+| How long customers stay | Log-normal survival model, test concordance **0.855** |
+| Who gets an offer | Customers where **churn probability × 30% × months they would stay × monthly charge ≥ $50** |
+| Churners reached | **73.8%** (276 of 374 on the test set), leaving out those who cost more to save than they bring in |
 
 **Business value on the test set (1,409 customers):**
 
-| Strategy | Profit |
-|---|---|
-| Do nothing | $0 |
-| Contact every customer | $27,524 |
-| One threshold for everyone (0.40) | $52,010 |
-| **Per-customer rule** | **$53,208** |
-| Perfect model (upper limit) | $79,274 |
+| Strategy | Offers | Profit, realistic | Profit if everyone stayed 12 months |
+|---|---|---|---|
+| Do nothing | 0 | $0 | $0 |
+| Contact every customer | 1,409 | $10,105 | $27,524 |
+| Per-customer rule, 12 months for all | 637 | $36,719 | $53,208 |
+| **Per-customer rule with survival model** | **588** | **$36,190** | $51,784 |
 
-Assumptions: a retention offer costs $50, 30% of contacted churners stay, and a saved customer stays 12 more months.
+Assumptions: a retention offer costs $50, 30% of contacted churners stay, and and a saved customer stays as long as similar customers do, counting at most 12 more months (*realistic*).
 
-**Why not one threshold?** Someone paying $100 a month is worth an offer at a 14% churn risk; someone paying $20 only at 69%. In cross-validation this raised profit by **4.7%** ($221,082 → $231,453, 95% interval of the gain $6,331 to $14,540) and it won under all 9 combinations of offer cost and success rate tested. On the smaller test set the gain is 2.3%, with an interval (−$629 to $3,229) that includes zero.
+**What the survival model added:** an honest profit figure, about a third lower than assuming 12 months for everyone. In cross-validation it earned the same as the simpler rule (difference −$686, 95% interval −$2,561 to $1,135) with **9% fewer offers**.
+
+**Why not one threshold?** Someone paying $100 a month is worth an offer at a 14% churn risk; someone paying $20 only at 69% (for a customer who would stay all 12 months). In cross-validation this raised profit by **4.7%** ($221,082 → $231,453, 95% interval of the gain $6,331 to $14,540) and it won under all 9 combinations of offer cost and success rate tested. On the smaller test set the gain is 2.3%, with an interval (−$629 to $3,229) that includes zero.
 
 ![Who is worth an offer](images/contact_rule.png)
 
@@ -44,9 +48,9 @@ Assumptions: a retention offer costs $50, 30% of contacted churners stay, and a 
 - **Fiber optic** customers churn at 41.9%, despite it being the premium service. Worth investigating price or quality.
 - **Electronic check** payers churn at 45.3% vs ~15% for automatic payments.
 
-| Profit at each single threshold | What drives churn (SHAP) |
+| How long customers stay, by contract | What drives churn (SHAP) |
 |---|---|
-| ![Profit](images/profit_by_threshold.png) | ![SHAP](images/shap_beeswarm.png) |
+| ![Survival](images/survival_by_contract.png) | ![SHAP](images/shap_beeswarm.png) |
 
 ## Approach
 
@@ -60,7 +64,8 @@ Assumptions: a retention offer costs $50, 30% of contacted churners stay, and a 
    - This first version used one threshold; step 5 replaces it.
 4. **[Explainability](notebooks/04_explainability.ipynb):** coefficients and SHAP, globally and for single customers.
 5. **[Profit targeting](notebooks/05_profit_targeting.ipynb):** replaced the single threshold with a per-customer decision, dropped class balancing because it inflated the probabilities (average prediction 41% vs a real 27%), and tuned CatBoost with **Optuna**. Runs are tracked in **MLflow**.
-6. **[Streamlit app](app/app.py):** enter a customer, get their churn probability, whether an offer pays off under your own cost assumptions, and the top reasons.
+6. **[Survival analysis](notebooks/06_survival_analysis.ipynb):** estimates *how long* each customer would stay instead of assuming 12 months. Compared Cox, Weibull, log-logistic and log-normal models with **lifelines**; log-normal had the best cross-validated Brier score (0.085 vs 0.167 for one curve for everyone).
+7. **[Streamlit app](app/app.py):** check one customer (risk, expected profit, how long they may stay, what-if on a one-year contract, top reasons), or upload a customer list and download who to contact, best first.
 
 | Model (5-fold CV) | Recall | ROC-AUC |
 |---|---|---|
@@ -80,10 +85,11 @@ CatBoost ranks customers slightly better, but with the per-customer rule it earn
 ├── data/                # raw and cleaned data
 ├── images/              # charts used in this README
 ├── models/              # saved pipeline + threshold
-├── notebooks/           # 01 cleaning → 02 EDA → 03 modeling → 04 explainability → 05 profit targeting
+├── notebooks/           # 01 cleaning → 02 EDA → 03 modeling → 04 explainability → 05 profit targeting → 06 survival
+├── src/churn.py         # shared rules used by the app, notebook 06 and the tests
 ├── tests/               # checks the README results and that the app runs (GitHub Actions)
 ├── requirements.txt
-└── requirements-experiments.txt   # extra packages for notebook 05
+└── requirements-experiments.txt   # extra packages for notebooks 05 and 06
 ```
 
 ## How to run
@@ -107,6 +113,7 @@ mlflow ui --backend-store-uri sqlite:///mlflow.db --port 5001
 
 ## Limitations and next steps
 
+- The survival model assumes a saved customer behaves like similar customers who never thought of leaving. One-year contracts fit less well after five years.
 - Business assumptions ($50 offer, 30% success) are estimates. They can be changed in the app's sidebar. Real campaign data would replace them.
 - The dataset is a single snapshot. A real system would retrain regularly and monitor for drift.
 - Next: A/B test the retention offers to measure the real success rate.

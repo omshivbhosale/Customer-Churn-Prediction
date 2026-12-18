@@ -1,7 +1,8 @@
 """Smoke tests: the saved model reproduces the README results and the app runs."""
+import sys
 from pathlib import Path
 
-import joblib
+import numpy as np
 import pandas as pd
 import pytest
 from sklearn.metrics import roc_auc_score
@@ -9,11 +10,20 @@ from sklearn.model_selection import train_test_split
 from streamlit.testing.v1 import AppTest
 
 ROOT = Path(__file__).resolve().parent.parent
+sys.path.insert(0, str(ROOT / "src"))
+from churn import clean_customers, decide, load_models, still_here  # noqa: E402
 
 
 @pytest.fixture(scope="module")
 def saved():
-    return joblib.load(ROOT / "models" / "churn_model_v2.joblib")
+    return load_models()[0]
+
+
+@pytest.fixture(scope="module")
+def test_customers():
+    """The 1,409 customers no model was trained on."""
+    df = pd.read_csv(ROOT / "data" / "churn_clean.csv")
+    return train_test_split(df, test_size=0.2, stratify=df["Churn"], random_state=42)[1]
 
 
 def run_app():
@@ -70,3 +80,51 @@ def test_longer_contract_lowers_risk():
     app.selectbox[0].select("Two year").run()
     assert not app.exception
     assert int(app.metric[0].value.rstrip("%")) < before
+
+
+def test_survival_rule_reproduces_readme_results(test_customers):
+    churn, survival = load_models()
+    result = decide(churn, survival, test_customers)
+    left = test_customers["Churn"] == 1
+    profit = result["send_offer"] * (0.30 * result["months_if_kept"] * test_customers["MonthlyCharges"] * left - 50)
+    assert result["send_offer"].sum() == pytest.approx(588, abs=2)
+    assert (result["send_offer"] & left).sum() == pytest.approx(276, abs=2)
+    assert profit.sum() == pytest.approx(36190, abs=300)
+
+
+def test_survival_curves_make_sense(test_customers):
+    _, survival = load_models()
+    chance = still_here(survival, test_customers, range(0, 25))
+    assert np.allclose(chance[:, 0], 1)                       # everyone is here today
+    assert (np.diff(chance, axis=1) <= 1e-12).all()           # and the chance only goes down
+    assert chance.min() >= 0
+
+
+def test_original_telco_file_is_accepted():
+    """The raw Kaggle file has SeniorCitizen as 0/1 and blank TotalCharges for new customers."""
+    raw = pd.read_csv(ROOT / "data" / "telco_churn.csv")
+    cleaned = clean_customers(raw)
+    expected = pd.read_csv(ROOT / "data" / "churn_clean.csv")
+    assert (cleaned["SeniorCitizen"] == expected["SeniorCitizen"]).all()
+    assert np.allclose(cleaned["TotalCharges"], expected["TotalCharges"])
+
+
+@pytest.mark.parametrize("change, message", [
+    (lambda d: d.drop(columns="Contract"), "Missing columns: Contract"),
+    (lambda d: d.assign(Contract="Weekly"), "Column Contract, row 2"),
+    (lambda d: d.assign(MonthlyCharges="abc"), "Column MonthlyCharges needs a valid number in row 2"),
+    (lambda d: d.head(0), "no customers"),
+])
+def test_bad_files_get_a_clear_message(change, message):
+    sample = pd.read_csv(ROOT / "data" / "sample_customers.csv")
+    with pytest.raises(ValueError, match=message):
+        clean_customers(change(sample))
+
+
+def test_customer_list_tab_ranks_the_example_file():
+    app = run_app()
+    next(c for c in app.checkbox if c.label == "Use the example file").check().run()
+    assert not app.exception
+    table = app.dataframe[0].value
+    assert len(table) == 100
+    assert table["expected_profit"].is_monotonic_decreasing
