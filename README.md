@@ -1,5 +1,7 @@
 # 📉 Customer Churn Prediction
 
+[![tests](https://github.com/omshivbhosale/Customer-Churn-Prediction/actions/workflows/tests.yml/badge.svg)](https://github.com/omshivbhosale/Customer-Churn-Prediction/actions/workflows/tests.yml)
+
 Predicts which telecom customers are about to leave, explains **why**, and picks who to contact to **maximize profit**. Estimated value: **~$260K per year** vs doing nothing, and almost **2× more** than contacting every customer.
 
 **🔗 Live demo:** [customer-churn-prediction-omkar.streamlit.app](https://customer-churn-prediction-omkar.streamlit.app/)
@@ -69,6 +71,7 @@ Assumptions: a retention offer costs $50, 30% of contacted churners stay, and a 
 ├── images/              # charts used in this README
 ├── models/              # saved pipeline + threshold
 ├── notebooks/           # 01 cleaning → 02 EDA → 03 modeling → 04 explainability
+├── tests/               # checks the README results and that the app runs (GitHub Actions)
 └── requirements.txt
 ```
 
