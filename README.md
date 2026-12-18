@@ -84,7 +84,7 @@ CatBoost ranks customers slightly better, but with the per-customer rule it earn
 ├── app/app.py           # Streamlit app
 ├── data/                # raw and cleaned data
 ├── images/              # charts used in this README
-├── models/              # saved pipeline + threshold
+├── models/              # the two models the app uses: churn risk and survival
 ├── notebooks/           # 01 cleaning → 02 EDA → 03 modeling → 04 explainability → 05 profit targeting → 06 survival
 ├── src/churn.py         # shared rules used by the app, notebook 06 and the tests
 ├── tests/               # checks the README results and that the app runs (GitHub Actions)
@@ -119,3 +119,7 @@ mlflow ui --backend-store-uri sqlite:///mlflow.db --port 5001
 - Next: A/B test the retention offers to measure the real success rate.
 
 **Data:** [IBM Telco Customer Churn](https://www.kaggle.com/datasets/blastchar/telco-customer-churn) (7,043 customers).
+
+## License
+
+The code is under the [MIT License](LICENSE).

@@ -18,3 +18,6 @@ __pycache__/
 mlflow.db
 mlruns/
 mlartifacts/
+
+# First model, replaced by churn_model_v2 (notebook 03 recreates it for notebook 04)
+models/churn_model.joblib
